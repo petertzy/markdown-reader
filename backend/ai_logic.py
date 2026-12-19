@@ -1679,13 +1679,13 @@ def _request_sentence_translation_batch_from_provider(
 
 def split_text_into_translation_units(content: str) -> list[str]:
     """Split text into sentence-like units while preserving Markdown blocks."""
-    text = (content or "").strip()
+    text = (content or "").rstrip()
     if not text:
         return []
 
     units: list[str] = []
     buffer: list[str] = []
-    in_code_block = False
+    fence: str | None = None
 
     def flush_buffer() -> None:
         unit = "".join(buffer).strip()
@@ -1695,25 +1695,24 @@ def split_text_into_translation_units(content: str) -> list[str]:
 
     lines = text.splitlines()
     for line_index, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            if not in_code_block:
+        # Match the original indentation before trimming ordinary prose.
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence is not None:
+            buffer.extend(("\n", line))
+            if marker and marker[1].startswith(fence) and not marker[2].strip(" \t"):
                 flush_buffer()
-                buffer.append(line)
-                in_code_block = True
-            else:
-                buffer.append("\n")
-                buffer.append(line)
-                flush_buffer()
-                in_code_block = False
+                fence = None
             continue
 
-        if in_code_block:
-            if buffer:
-                buffer.append("\n")
+        if marker and (marker[1][0] == "~" or "`" not in marker[2]):
+            flush_buffer()
+            fence = marker[1]
             buffer.append(line)
             continue
 
+        if not units and not buffer:
+            line = line.lstrip()
+        stripped = line.strip()
         if not stripped:
             flush_buffer()
             continue

@@ -178,3 +178,31 @@ def test_ascii_sentence_splitting_is_unchanged():
         'He said "Stop."',
         "Then ran.",
     ]
+
+
+def test_translation_keeps_matching_fenced_blocks_intact():
+    for block in (
+        "~~~js\nfoo. Bar!\n\n# Code\n  ~~~~",
+        "````md\n```js\nfoo. Bar!\n```\n````",
+        "```md\n~~~\n```text\n    ```\nfoo. Bar!\n```",
+    ):
+        assert split_text_into_translation_units(f"Intro!\n{block}\nOutro?") == [
+            "Intro!",
+            block,
+            "Outro?",
+        ]
+
+
+def test_translation_does_not_open_a_fence_on_inline_or_indented_code():
+    for line in ("```inline```", "    ~~~"):
+        assert split_text_into_translation_units(f"{line}\n\nNext!") == [
+            line.strip(),
+            "Next!",
+        ]
+
+
+def test_leading_whitespace_before_an_abbreviation_is_ignored():
+    assert split_text_into_translation_units("\u00a0Dr. Smith arrived. Next!") == [
+        "Dr. Smith arrived.",
+        "Next!",
+    ]

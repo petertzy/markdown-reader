@@ -137,3 +137,33 @@ test("Unicode line separators match the backend line handling", () => {
     "Second.",
   ]);
 });
+
+test("matching fenced blocks stay intact", () => {
+  for (const block of [
+    "~~~js\nfoo. Bar!\n\n# Code\n  ~~~~",
+    "````md\n```js\nfoo. Bar!\n```\n````",
+    "```md\n~~~\n```text\n    ```\nfoo. Bar!\n```",
+  ]) {
+    assert.deepEqual(splitTextIntoTranslationUnits(`Intro!\n${block}\nOutro?`), [
+      "Intro!",
+      block,
+      "Outro?",
+    ]);
+  }
+});
+
+test("inline or indented code does not open a fence", () => {
+  for (const line of ["```inline```", "    ~~~"]) {
+    assert.deepEqual(splitTextIntoTranslationUnits(`${line}\n\nNext!`), [
+      line.trim(),
+      "Next!",
+    ]);
+  }
+});
+
+test("leading whitespace before an abbreviation is ignored", () => {
+  assert.deepEqual(splitTextIntoTranslationUnits("\u00a0Dr. Smith arrived. Next!"), [
+    "Dr. Smith arrived.",
+    "Next!",
+  ]);
+});

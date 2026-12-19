@@ -56,11 +56,11 @@ function firstCharAfter(line, index) {
 }
 
 export function splitTextIntoTranslationUnits(content) {
-  const text = content.trim();
+  const text = content.trimEnd();
   if (!text) return [];
   const units = [];
   let buffer = "";
-  let inCodeBlock = false;
+  let fence = null;
 
   const flush = () => {
     const unit = buffer.trim();
@@ -71,23 +71,24 @@ export function splitTextIntoTranslationUnits(content) {
   // Match Python's str.splitlines(), including legacy and Unicode line breaks.
   const lines = text.split(/\r\n|[\n\v\f\r\x1C-\x1E\x85\u2028\u2029]/);
   lines.forEach((line, lineIndex) => {
-    const stripped = line.trim();
-    if (stripped.startsWith("```")) {
-      if (!inCodeBlock) {
+    // Match the original indentation before trimming ordinary prose.
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence !== null) {
+      buffer += `\n${line}`;
+      if (marker && marker[1].startsWith(fence) && /^[ \t]*$/.test(marker[2])) {
         flush();
-        buffer = line;
-        inCodeBlock = true;
-      } else {
-        buffer += `\n${line}`;
-        flush();
-        inCodeBlock = false;
+        fence = null;
       }
       return;
     }
-    if (inCodeBlock) {
-      buffer += `${buffer ? "\n" : ""}${line}`;
+    if (marker && (marker[1][0] === "~" || !marker[2].includes("`"))) {
+      flush();
+      fence = marker[1];
+      buffer = line;
       return;
     }
+    if (!units.length && !buffer) line = line.trimStart();
+    const stripped = line.trim();
     if (!stripped) {
       flush();
       return;
