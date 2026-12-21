@@ -1679,13 +1679,14 @@ def _request_sentence_translation_batch_from_provider(
 
 def split_text_into_translation_units(content: str) -> list[str]:
     """Split text into sentence-like units while preserving Markdown blocks."""
-    text = (content or "").strip()
+    text = (content or "").rstrip()
     if not text:
         return []
 
     units: list[str] = []
     buffer: list[str] = []
-    in_code_block = False
+    fence: str | None = None
+    list_indents = [0]
 
     def flush_buffer() -> None:
         unit = "".join(buffer).strip()
@@ -1695,25 +1696,40 @@ def split_text_into_translation_units(content: str) -> list[str]:
 
     lines = text.splitlines()
     for line_index, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            if not in_code_block:
+        # Blank lines keep the list open. A dedent ends the item and any
+        # unclosed fence inside it, returning to the enclosing indentation.
+        body = line.lstrip(" \t")
+        indent = len(line[: len(line) - len(body)].expandtabs(4))
+        if body:
+            while indent < list_indents[-1]:
+                list_indents.pop()
+                if fence is not None:
+                    flush_buffer()
+                    fence = None
+
+        # Check columns, but keep the original tabs in the translation unit.
+        relative = body if indent - list_indents[-1] <= 3 else ""
+        marker = re.match(r"^(`{3,}|~{3,})(.*)$", relative)
+        if fence is not None:
+            buffer.extend(("\n", line))
+            if marker and marker[1].startswith(fence) and not marker[2].strip(" \t"):
                 flush_buffer()
-                buffer.append(line)
-                in_code_block = True
-            else:
-                buffer.append("\n")
-                buffer.append(line)
-                flush_buffer()
-                in_code_block = False
+                fence = None
             continue
 
-        if in_code_block:
-            if buffer:
-                buffer.append("\n")
+        if marker and (marker[1][0] == "~" or "`" not in marker[2]):
+            flush_buffer()
+            fence = marker[1]
             buffer.append(line)
             continue
 
+        item = re.match(r"^(?:[-*+]|[0-9]{1,9}[.)]) {1,4}(?=\S)", relative)
+        if item:
+            list_indents.append(indent + item.end())
+
+        if not units and not buffer:
+            line = line.lstrip()
+        stripped = line.strip()
         if not stripped:
             flush_buffer()
             continue

@@ -178,3 +178,71 @@ def test_ascii_sentence_splitting_is_unchanged():
         'He said "Stop."',
         "Then ran.",
     ]
+
+
+def test_translation_keeps_matching_fenced_blocks_intact():
+    for block in (
+        "~~~js\nfoo. Bar!\n\n# Code\n  ~~~~",
+        "````md\n```js\nfoo. Bar!\n```\n````",
+        "```md\n~~~\n```text\n    ```\nfoo. Bar!\n```",
+    ):
+        assert split_text_into_translation_units(f"Intro!\n{block}\nOutro?") == [
+            "Intro!",
+            block,
+            "Outro?",
+        ]
+
+
+def test_translation_does_not_open_a_fence_on_inline_or_indented_code():
+    for line in ("```inline```", "    ~~~", "\t~~~"):
+        assert split_text_into_translation_units(f"{line}\n\nNext!") == [
+            line.strip(),
+            "Next!",
+        ]
+
+
+def test_leading_whitespace_before_an_abbreviation_is_ignored():
+    assert split_text_into_translation_units("\u00a0Dr. Smith arrived. Next!") == [
+        "Dr. Smith arrived.",
+        "Next!",
+    ]
+
+
+def test_translation_fence_indentation_is_relative_to_the_list_item():
+    for item, block in (
+        ("- Example", "    ```js\n    const n = 1. Next!\n    ```"),
+        ("- Example", "  ```js\n  const n = 1. Next!\n    ```"),
+        ("- Example", "  ~~~js\n\tconst n = 1. Next!\n  ~~~"),
+        ("- Example", " \t~~~js\n\n\t \n  \tcode. Next!\n\t~~~"),
+        ("- Example", "  ~~~js\n\t  ~~~\n  code. Next!\n  \t~~~"),
+        ("10. Example", "       ~~~\n    Code. Next!\n     ~~~"),
+    ):
+        assert split_text_into_translation_units(f"{item}\n\n{block}\n\nOutro?") == [
+            item,
+            block.strip(),
+            "Outro?",
+        ]
+
+
+def test_translation_returns_to_the_enclosing_list_indent():
+    text = (
+        "- Outer\n  - Inner\n       ~~~\n    Code. Next!\n      ~~~\n    More!\n  End!"
+    )
+    assert split_text_into_translation_units(text) == [
+        "- Outer",
+        "  - Inner",
+        "~~~\n    Code. Next!\n      ~~~",
+        "More!",
+        "End!",
+    ]
+
+
+def test_translation_leaves_the_list_on_dedent():
+    text = "- Example\n  ~~~\n      ~~~\n  Code. Next!\nOutro?\n    ~~~\n\nEnd!"
+    assert split_text_into_translation_units(text) == [
+        "- Example",
+        "~~~\n      ~~~\n  Code. Next!",
+        "Outro?",
+        "~~~",
+        "End!",
+    ]
