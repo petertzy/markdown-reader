@@ -1686,6 +1686,7 @@ def split_text_into_translation_units(content: str) -> list[str]:
     units: list[str] = []
     buffer: list[str] = []
     fence: str | None = None
+    list_indents = [0]
 
     def flush_buffer() -> None:
         unit = "".join(buffer).strip()
@@ -1695,8 +1696,20 @@ def split_text_into_translation_units(content: str) -> list[str]:
 
     lines = text.splitlines()
     for line_index, line in enumerate(lines):
-        # Match the original indentation before trimming ordinary prose.
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        # Blank lines keep the list open. A dedent ends the item and any
+        # unclosed fence inside it, returning to the enclosing indentation.
+        body = line.lstrip(" \t")
+        indent = len(line[: len(line) - len(body)].expandtabs(4))
+        if body:
+            while indent < list_indents[-1]:
+                list_indents.pop()
+                if fence is not None:
+                    flush_buffer()
+                    fence = None
+
+        # Check columns, but keep the original tabs in the translation unit.
+        relative = body if indent - list_indents[-1] <= 3 else ""
+        marker = re.match(r"^(`{3,}|~{3,})(.*)$", relative)
         if fence is not None:
             buffer.extend(("\n", line))
             if marker and marker[1].startswith(fence) and not marker[2].strip(" \t"):
@@ -1709,6 +1722,10 @@ def split_text_into_translation_units(content: str) -> list[str]:
             fence = marker[1]
             buffer.append(line)
             continue
+
+        item = re.match(r"^(?:[-*+]|[0-9]{1,9}[.)]) {1,4}(?=\S)", relative)
+        if item:
+            list_indents.append(indent + item.end())
 
         if not units and not buffer:
             line = line.lstrip()

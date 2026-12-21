@@ -61,6 +61,7 @@ export function splitTextIntoTranslationUnits(content) {
   const units = [];
   let buffer = "";
   let fence = null;
+  const listIndents = [0];
 
   const flush = () => {
     const unit = buffer.trim();
@@ -71,8 +72,24 @@ export function splitTextIntoTranslationUnits(content) {
   // Match Python's str.splitlines(), including legacy and Unicode line breaks.
   const lines = text.split(/\r\n|[\n\v\f\r\x1C-\x1E\x85\u2028\u2029]/);
   lines.forEach((line, lineIndex) => {
-    // Match the original indentation before trimming ordinary prose.
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    // Blank lines keep the list open. A dedent ends the item and any
+    // unclosed fence inside it, returning to the enclosing indentation.
+    const prefix = /^[ \t]*/.exec(line)[0];
+    let indent = 0;
+    for (const char of prefix) indent += char === "\t" ? 4 - (indent % 4) : 1;
+    if (prefix.length < line.length) {
+      while (indent < listIndents.at(-1)) {
+        listIndents.pop();
+        if (fence !== null) {
+          flush();
+          fence = null;
+        }
+      }
+    }
+
+    // Check columns, but keep the original tabs in the translation unit.
+    const relative = indent - listIndents.at(-1) <= 3 ? line.slice(prefix.length) : "";
+    const marker = /^(`{3,}|~{3,})(.*)$/.exec(relative);
     if (fence !== null) {
       buffer += `\n${line}`;
       if (marker && marker[1].startsWith(fence) && /^[ \t]*$/.test(marker[2])) {
@@ -87,6 +104,9 @@ export function splitTextIntoTranslationUnits(content) {
       buffer = line;
       return;
     }
+    const item = /^(?:[-*+]|[0-9]{1,9}[.)]) {1,4}(?=\S)/.exec(relative);
+    if (item) listIndents.push(indent + item[0].length);
+
     if (!units.length && !buffer) line = line.trimStart();
     const stripped = line.trim();
     if (!stripped) {

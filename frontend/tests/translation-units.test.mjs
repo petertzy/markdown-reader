@@ -153,7 +153,7 @@ test("matching fenced blocks stay intact", () => {
 });
 
 test("inline or indented code does not open a fence", () => {
-  for (const line of ["```inline```", "    ~~~"]) {
+  for (const line of ["```inline```", "    ~~~", "\t~~~"]) {
     assert.deepEqual(splitTextIntoTranslationUnits(`${line}\n\nNext!`), [
       line.trim(),
       "Next!",
@@ -165,5 +165,44 @@ test("leading whitespace before an abbreviation is ignored", () => {
   assert.deepEqual(splitTextIntoTranslationUnits("\u00a0Dr. Smith arrived. Next!"), [
     "Dr. Smith arrived.",
     "Next!",
+  ]);
+});
+
+test("fence indentation is relative to the list item", () => {
+  for (const [item, block] of [
+    ["- Example", "    ```js\n    const n = 1. Next!\n    ```"],
+    ["- Example", "  ```js\n  const n = 1. Next!\n    ```"],
+    ["- Example", "  ~~~js\n\tconst n = 1. Next!\n  ~~~"],
+    ["- Example", " \t~~~js\n\n\t \n  \tcode. Next!\n\t~~~"],
+    ["- Example", "  ~~~js\n\t  ~~~\n  code. Next!\n  \t~~~"],
+    ["10. Example", "       ~~~\n    Code. Next!\n     ~~~"],
+  ]) {
+    assert.deepEqual(splitTextIntoTranslationUnits(`${item}\n\n${block}\n\nOutro?`), [
+      item,
+      block.trim(),
+      "Outro?",
+    ]);
+  }
+});
+
+test("fences close relative to the nested list indent before more content", () => {
+  const text = "- Outer\n  - Inner\n       ~~~\n    Code. Next!\n      ~~~\n    More!\n  End!";
+  assert.deepEqual(splitTextIntoTranslationUnits(text), [
+    "- Outer",
+    "  - Inner",
+    "~~~\n    Code. Next!\n      ~~~",
+    "More!",
+    "End!",
+  ]);
+});
+
+test("dedenting leaves the list", () => {
+  const text = "- Example\n  ~~~\n      ~~~\n  Code. Next!\nOutro?\n    ~~~\n\nEnd!";
+  assert.deepEqual(splitTextIntoTranslationUnits(text), [
+    "- Example",
+    "~~~\n      ~~~\n  Code. Next!",
+    "Outro?",
+    "~~~",
+    "End!",
   ]);
 });
